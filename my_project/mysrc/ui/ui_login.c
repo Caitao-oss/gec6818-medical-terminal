@@ -1,5 +1,5 @@
 #include "../../../lvgl/lvgl.h"
-
+#include "../../myinclude/general_include.h"
 // 中文字体：由 tools/ 流程从 DroidSansFallback.ttf 生成的 16px 自定义字体
 // （覆盖 ASCII + 界面用到的汉字；新增界面文案出现缺字时需重新生成该字体文件）
 // 文件本体在 my_project/myinclude/ui_chinese_font.c，由 CMake glob 自动编入
@@ -51,6 +51,74 @@ static void keyboard_event_cb(lv_event_t *e)
 }
 
 /**
+ * @brief 登陆按钮点击事件回调
+ */
+static void ui_login_login_event_cb(lv_event_t *e)
+{
+    // 获取事件对象
+    if(lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+
+    //从已经有的两个全局变量中获取用户名和密码
+    const char *user = lv_textarea_get_text(ui_login_user);
+    const char *password = lv_textarea_get_text(ui_login_password);
+
+    //候选路径：从不同目录运行 demo 都能找到账号文件
+    //（相对路径是相对"运行时所在目录"，所以从 build/ 或 mydata/ 运行要试不同的写法）
+    static const char *paths[] = {
+        "user_passwd_save.txt",                                      //从 mydata 目录运行
+        "../my_project/mydata/user_passwd_save.txt",                 //从 build 目录运行
+        "../../my_project/mydata/user_passwd_save.txt",              //从 my_project/mysrc/ui 对应的运行目录
+        "/mnt/nfs/lv_port_linux-release-v8.2/my_project/mydata/user_passwd_save.txt", //绝对路径兜底
+    };
+    //依次尝试，哪个能打开就用哪个
+    FILE *fp = NULL;
+    for(int i = 0; i < (int)(sizeof(paths)/sizeof(paths[0])); i++) {
+        fp = fopen(paths[i], "r");
+        if(fp != NULL) break;        //打开成功就用这个路径
+    }
+    if(fp == NULL)
+    {
+        perror("ui_login.c fopen fail");   //所有候选路径都失败才报错
+        return;
+    }
+
+    //存储fgets获取的用户名和密码，一行一行获取
+    char user_get[40] = {0};
+    while(fgets(user_get, sizeof(user_get), fp))
+    {
+        //找到逗号，原地截断：前半段是用户名，后半段是密码
+        char *comma = strchr(user_get, ',');
+        if(comma == NULL) continue;          //这一行没有逗号，跳过
+        *comma = '\0';
+        char *passwd_txt = comma + 1;
+        //去掉密码末尾的换行符，否则 strcmp 比对不上
+        passwd_txt[strcspn(passwd_txt, "\r\n")] = '\0';
+
+        if(strcmp(user, user_get) == 0 && strcmp(password, passwd_txt) == 0)
+        {
+            fclose(fp);
+            //跳转主界面（ui_main.c 里已实现）
+            ui_main_all();                   
+            return;
+        }
+    }
+
+    //关闭文件
+    fclose(fp);
+    //登录失败，提示用户
+    //用 static 保存,第一次失败时创建,之后重复失败只改文字,避免叠加多条提示
+    static lv_obj_t *ui_login_login_fail = NULL;
+    if(ui_login_login_fail == NULL)
+    {
+        ui_login_login_fail = lv_label_create(lv_scr_act());
+        //提示文字也要设置中文字体,否则默认 Montserrat 显示不出汉字
+        lv_obj_set_style_text_font(ui_login_login_fail, &ui_chinese_font, 0);
+        lv_obj_align(ui_login_login_fail,LV_ALIGN_CENTER,0,100);
+    }
+    lv_label_set_text(ui_login_login_fail,"登录失败，请重新输入");
+}
+
+/**
  * @brief 显示登陆背景
  */
 void ui_login_bg(void)
@@ -82,20 +150,21 @@ void ui_login_input(void)
     //设置文本框内容
     lv_textarea_set_placeholder_text(ui_login_user,"请输入用户名");
     lv_textarea_set_placeholder_text(ui_login_password,"请输入密码");
-    //设置按钮文本
-    lv__textarea_set_placeholder_text(ui_login_login,"登陆");
-    //设置登陆字体位置
-    lv_obj_set_style_text_align(ui_login_login, LV_TEXT_ALIGN_CENTER, 0);
+    //设置按钮文本:文字要挂在按钮的子label上,按钮自身不能直接放文字
+    lv_obj_t *ui_login_login_label = lv_label_create(ui_login_login);
+    lv_label_set_text(ui_login_login_label,"登录");
+    lv_obj_center(ui_login_login_label);
     //把文本框字体换成中文字体，否则默认的 Montserrat 没有汉字字形（显示为空白/方框）
     lv_obj_set_style_text_font(ui_login_user, &ui_chinese_font, 0);
     lv_obj_set_style_text_font(ui_login_password, &ui_chinese_font, 0);
-    lv_obj_set_style_text_font(ui_login_login, &ui_chinese_font, 0);
+    //按钮文字的字体要设在子label上才生效
+    lv_obj_set_style_text_font(ui_login_login_label, &ui_chinese_font, 0);
     //设置文本框位置
     lv_obj_align(ui_login_user,LV_ALIGN_CENTER,-250,-150);
     //设置密码文本框位置
     lv_obj_align(ui_login_password,LV_ALIGN_CENTER,-250,-50);
     //设置按钮位置
-    lv_obj_align(ui_login_login,LV_ALIGN_CENTER,0,150);
+    lv_obj_align(ui_login_login,LV_ALIGN_CENTER,-250,0);
     //设置文本框大小
     lv_obj_set_size(ui_login_user,200,30);
     //设置密码文本框大小
@@ -106,10 +175,14 @@ void ui_login_input(void)
     lv_obj_set_style_bg_color(ui_login_user,lv_color_hex(0x00ff00),0);
     //设置密码文本框颜色
     lv_obj_set_style_bg_color(ui_login_password,lv_color_hex(0x00ff00),0);
+    //设置登陆按钮颜色
+    lv_obj_set_style_bg_color(ui_login_login,lv_color_hex(0x0000ff),0);
     // 让文本框可点击
     lv_obj_add_flag(ui_login_user, LV_OBJ_FLAG_CLICKABLE);
     // 让密码文本框可点击
     lv_obj_add_flag(ui_login_password, LV_OBJ_FLAG_CLICKABLE);
+    // 让登陆按钮可点击
+    lv_obj_add_flag(ui_login_login, LV_OBJ_FLAG_CLICKABLE);
     // 让文本框可获取焦点
     lv_obj_add_flag(ui_login_user, LV_OBJ_FLAG_CLICK_FOCUSABLE);
     // 让密码文本框可获取焦点
@@ -137,6 +210,8 @@ void ui_login_input(void)
     lv_obj_add_event_cb(ui_login_user, textarea_event_cb, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_login_password, textarea_event_cb, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_login_keyboard, keyboard_event_cb, LV_EVENT_ALL, NULL);
+    //点击登陆按钮
+    lv_obj_add_event_cb(ui_login_login, ui_login_login_event_cb, LV_EVENT_CLICKED, NULL);
 }
 
 /**

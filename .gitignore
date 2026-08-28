@@ -24,6 +24,52 @@ attention.txt
 
 # ===== 运行期数据(非源码) =====
 my_project/mydata/user_passwd_save.txt
+# 健康宣教的图片/视频素材与运行日志(非源码)
+my_project/mydata/assets/
+my_project/mydata/log/
+my_project/mydata/*.bmp
+
+# ===== vendored 库的非源码文件(文档/CI/素材/构建脚本,不入库) =====
+lvgl/.github/
+lvgl/docs/
+lvgl/scripts/
+lvgl/env_support/*
+!lvgl/env_support/cmake/
+lvgl/examples/arduino/
+lvgl/Kconfig
+lvgl/component.mk
+lvgl/SConscript
+lvgl/lvgl.mk
+lvgl/library.json
+lvgl/library.properties
+lvgl/.editorconfig
+lvgl/**/*.mk
+lvgl/**/*.json
+lvgl/**/*.properties
+lvgl/**/*.yml
+lvgl/**/*.md
+lvgl/**/*.rst
+lvgl/**/*.py
+lvgl/**/*.sh
+lvgl/**/*.png
+lvgl/**/*.jpg
+lvgl/**/*.jpeg
+lvgl/**/*.gif
+lvgl/**/*.bmp
+lvgl/**/*.sjpg
+lvgl/**/*.mp4
+lvgl/**/*.ttf
+lvgl/**/*.woff
+lvgl/**/*.fnt
+lvgl/tests/unity/*.rb
+lvgl/tests/unity/*.erb
+lv_drivers/.github/
+lv_drivers/docs/
+lv_drivers/**/*.mk
+lv_drivers/**/*.json
+lv_drivers/**/*.png
+lv_drivers/**/*.yml
+lv_drivers/**/*.md
 
 # ===== 备份文件 =====
 *.bak

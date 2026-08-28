@@ -9,12 +9,25 @@
 
 //自己的头文件
 #include "./my_project/myinclude/my_bmp.h"
+//业务模块（需求文档第四十九节的启动顺序：日志->配置->数据库->网络->健康线程->LVGL）
+#include "./my_project/myinclude/logger.h"
+#include "./my_project/myinclude/config.h"
+#include "./my_project/myinclude/database.h"
+#include "./my_project/myinclude/network.h"
+#include "./my_project/myinclude/health.h"
 
 #define DISP_BUF_SIZE (128 * 1024)
 
 int main(void)
 {
-    /*LittlevGL init*/
+    /*========== 业务模块初始化（都在 LVGL 之前，UI 起来就有数据）==========*/
+    logger_init();      /*日志最先：后面模块的日志才有落点*/
+    config_load();      /*读 system.conf（服务器地址/心跳间隔）*/
+    database_init();    /*打开 medical.db 并建三张表*/
+    network_start();    /*网络线程：连接 PC 服务器 + 心跳 + 自动重连*/
+    health_start();     /*健康采集线程：每秒模拟一组生命体征*/
+
+    /*========== LittlevGL init ==========*/
     lv_init();
 
     /*Linux frame buffer device init*/
@@ -43,14 +56,9 @@ int main(void)
 
     /*This function will be called periodically (by the library) to get the mouse position and state*/
     indev_drv_1.read_cb = evdev_read;
-    lv_indev_t *mouse_indev = lv_indev_drv_register(&indev_drv_1);
-
-
-    /*Set a cursor for the mouse*/
-    LV_IMG_DECLARE(mouse_cursor_icon)
-    lv_obj_t * cursor_obj = lv_img_create(lv_scr_act()); /*Create an image object for the cursor */
-    lv_img_set_src(cursor_obj, &mouse_cursor_icon);           /*Set the image source*/
-    lv_indev_set_cursor(mouse_indev, cursor_obj);             /*Connect the image  object to the driver*/
+    lv_indev_drv_register(&indev_drv_1);
+    /*触屏项目不需要鼠标光标：手指就是指针，
+     *mouse_cursor_icon 在 32bpp 帧缓冲下会渲染成黑色小方块跟着点击走*/
 
 
     /*Create a Demo*/
@@ -63,6 +71,42 @@ int main(void)
     /*======================================*/
     /*Handle LitlevGL tasks (tickless mode)*/
     while(1) {
+        /*播放状态沿检测：刚开播的 500ms 内忽略触摸，点视频列表那一下的余波不能当成"退出"*/
+        static int last_playing = 0;
+        static int grace_ms = 0;
+
+        /*视频播放期间暂停 LVGL：播放器直接写 framebuffer，
+         *LVGL 再刷屏就会和视频画面互相覆盖（见 ui_media.c）
+         *但循环播放不会自己结束，这里继续轮询触摸：点一下屏幕就杀掉播放器退回*/
+        if(g_video_playing) {
+            if(!last_playing) {
+                grace_ms = 500;
+                last_playing = 1;
+            }
+
+            if(grace_ms <= 0) {
+                lv_indev_data_t touch;
+                memset(&touch, 0, sizeof(touch));
+                evdev_read(&indev_drv_1, &touch);
+                if(touch.state == LV_INDEV_STATE_PR && g_video_pid > 0) {
+                    log_write("INFO", "touch during loop playback, stop video (pid=%d)", g_video_pid);
+                    kill(g_video_pid, SIGTERM);     /*看护线程 waitpid 收尸后恢复渲染*/
+                }
+            }
+            else {
+                grace_ms -= 50;
+            }
+            usleep(50 * 1000);
+            continue;
+        }
+        else {
+            /*播放器刚退出：视频是直接写 framebuffer 的，LVGL 不知道画面被改过，
+             *不强制重绘的话屏幕上还冻着视频最后一帧，看着就像"没退出"*/
+            if(last_playing) {
+                last_playing = 0;
+                lv_obj_invalidate(lv_scr_act());
+            }
+        }
         lv_timer_handler();
         usleep(5000);
     }
