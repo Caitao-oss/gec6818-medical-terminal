@@ -1,0 +1,30 @@
+# ===== 构建产物 =====
+build/
+bin/
+*.o
+*.a
+demo
+
+# ===== 工具编译出的二进制 =====
+tools/calibrator
+
+# ===== 自动生成的文件(可由脚本/工具重新生成,不入库) =====
+# LVGL 图片数据 C 文件(由 .bmp 经转换生成,约 50MB 文本)
+my_project/mydata/ui_loign_bmp.c
+# 原始位图素材
+my_project/mydata/*.bmp
+# 由字体生成流程产出的字体 C 文件
+my_project/myinclude/ui_chinese_font.c
+
+# ===== IDE / 编辑器 =====
+.vscode/
+
+# ===== 个人笔记(非源码) =====
+attention.txt
+
+# ===== 运行期数据(非源码) =====
+my_project/mydata/user_passwd_save.txt
+
+# ===== 备份文件 =====
+*.bak
+CMakeLists_sdl2.txt
